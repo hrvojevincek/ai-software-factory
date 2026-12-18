@@ -201,6 +201,7 @@ jobs:
       - name: Run the agent
         id: agent
         continue-on-error: true
+        timeout-minutes: 20
         working-directory: app
         env:
           AGENT: ${{ needs.prepare.outputs.agent }}
@@ -230,11 +231,12 @@ jobs:
               */*) ;;
               *) MODEL_ID="xai/$MODEL_ID" ;;
             esac
+            set -o pipefail
             opencode run --standalone --auto --archived --format json \
               --model "$MODEL_ID" \
               --file "$RUNNER_TEMP/prompt/grok-prompt.md" \
               "Follow the attached factory prompt and pstack playbook. Write the report and status files it names." \
-              > "$RUN_DIR/agent.jsonl"
+              < /dev/null | tee "$RUN_DIR/agent.jsonl"
           else
             claude -p "$(cat "$RUNNER_TEMP/prompt/prompt.md")" \
               --plugin-dir "$RUNNER_TEMP/plugins/harness/pstack/claude-code" \
