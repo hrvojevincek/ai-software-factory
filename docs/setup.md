@@ -34,7 +34,7 @@ Repository, Settings, Secrets and variables, Actions, New repository secret:
 
 | Secret | Value |
 | --- | --- |
-| `CLAUDE_CODE_OAUTH_TOKEN` | the Claude token from step 2, when `agent` is `claude-code` |
+| `CLAUDE_CODE_OAUTH_TOKEN` | the Claude token from step 2; used when `agent` is `claude-code`, and for Claude review when present |
 | `xai_api_key` | the xAI API key from step 2, when `agent` is `grok` |
 | `FACTORY_APP_ID` | the App ID from step 1 |
 | `FACTORY_APP_PRIVATE_KEY` | the full contents of the `.pem` file |

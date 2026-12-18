@@ -113,6 +113,12 @@ class StatusTests(unittest.TestCase):
         status = factory.decide_status(**self.ok, protected_hits=[".github/workflows/ci.yml"])[0]
         self.assertEqual(status, "stuck")
 
+    def test_review_verdict_fails_closed(self):
+        self.assertEqual(factory.read_verdict("Looks fine.\nVERDICT: approve\n"), "approve")
+        self.assertEqual(factory.read_verdict("VERDICT: changes\n"), "changes")
+        self.assertEqual(factory.read_verdict("no verdict here\n"), "changes")
+        self.assertEqual(factory.read_verdict("VERDICT: approve\nVERDICT: changes\n"), "changes")
+
     def test_sensitive_matching(self):
         hits = factory.touched_sensitive(
             ["src/lib/server/auth/session.ts", "src/lib/utils.ts", ".github/workflows/ci.yml"],

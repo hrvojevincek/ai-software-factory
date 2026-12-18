@@ -2,6 +2,8 @@
 # prepare  holds the GitHub App key: checks the config and who asked, labels the issue, builds the prompt
 # sandbox  holds only the model credential: no GitHub credential at all; runs the agent, then the app's checks
 # publish  holds the GitHub App key again: pushes the branch, opens a draft PR, reports on the issue
+# review   one review only: Claude if a token exists, otherwise grok-4.7 challenges the diff
+# finish   marks the draft ready only after CI is green and the review approves
 name: ai-factory
 
 on:
@@ -38,6 +40,7 @@ concurrency:
 env:
   CLAUDE_CODE_VERSION: 2.1.352
   OPENCODE_VERSION: 2.6.4
+  REVIEW_MODEL: grok-4.7
   PSTACK_REPOSITORY: https://github.com/cursor/plugins
   PSTACK_SHA: 6ddd43568b1b1629fa4a51a7e834324e8fae88eb
   RUN_DIR: /tmp/factory-run
@@ -295,6 +298,9 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    outputs:
+      pr: ${{ steps.push.outputs.pr }}
+      branch: ${{ steps.push.outputs.branch }}
     steps:
       - name: Mint the factory's GitHub App token
         id: app
@@ -316,6 +322,7 @@ jobs:
           name: factory-run
           path: ${{ env.RUN_DIR }}
       - name: Push the branch and open a draft PR
+        id: push
         working-directory: app
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
@@ -345,13 +352,151 @@ jobs:
             git push origin "FETCH_HEAD:refs/heads/$branch"
             title=$(gh issue view "$ISSUE" --json title --jq .title)
             pr=$(gh pr create --draft --base "$BASE_BRANCH" --head "$branch" --title "[factory] $title" --body-file "$body")
-            gh issue comment "$ISSUE" --body "Factory finished with status **$STATUS**: $pr"
-            if gh pr checks "$pr" --watch; then
-              gh pr ready "$pr"
-              gh pr edit "$pr" --add-reviewer hrvojevincek
-            fi
+            echo "pr=$pr" >> "$GITHUB_OUTPUT"
+            echo "branch=$branch" >> "$GITHUB_OUTPUT"
+            gh issue comment "$ISSUE" --body "Factory opened a draft: $pr. Review runs before ready-for-review."
           else
             gh issue comment "$ISSUE" --body-file "$body"
+          fi
+          if [ "$STATUS" != "done" ] && [ "$STATUS" != "needs-human" ]; then
+            gh issue edit "$ISSUE" --remove-label ai:implementing > /dev/null 2>&1 || true
+            gh issue edit "$ISSUE" --add-label "$label"
+          fi
+
+  review:
+    needs: [prepare, sandbox, publish]
+    if: always() && needs.prepare.outputs.trusted == 'true' && needs.publish.outputs.pr != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      verdict: ${{ steps.review.outputs.verdict }}
+      ci: ${{ steps.review.outputs.ci }}
+    steps:
+      - name: Mint the factory's GitHub App token
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      - name: Check out the factory
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.factory_repository }}
+          ref: ${{ inputs.factory_ref }}
+          path: factory-src
+          persist-credentials: false
+      - name: Check out the pull request branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.publish.outputs.branch }}
+          path: app
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ needs.prepare.outputs.node_version }}
+          package-manager-cache: false
+      - name: Install the reviewer
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          python3 -m pip install --quiet pyyaml
+          # shortcut: one adversarial reviewer, full pstack interrogate needs subagents this runner does not have
+          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            npm install --global "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+          else
+            npm install --global "@opencode/cli@$OPENCODE_VERSION"
+          fi
+      - name: Review the pull request once
+        id: review
+        working-directory: app
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ needs.publish.outputs.pr }}
+          BASE_BRANCH: ${{ inputs.base_branch }}
+          CHECKS: ${{ needs.prepare.outputs.checks }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          XAI_API_KEY: ${{ secrets.xai_api_key }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+        run: |
+          mkdir -p "$RUN_DIR"
+          if gh pr checks "$PR" --watch; then ci=pass; else ci=fail; fi
+          git fetch --quiet origin "$BASE_BRANCH"
+          git diff "origin/$BASE_BRANCH"...HEAD > "$RUN_DIR/diff.patch"
+          {
+            sed -e "s|{{ISSUE_NUMBER}}|$ISSUE|g" -e "s|{{ISSUE_TITLE}}|$ISSUE_TITLE|g" \
+              -e "s|{{CHECKS}}|$CHECKS|g" -e "s|{{RUN_DIR}}|$RUN_DIR|g" \
+              "$GITHUB_WORKSPACE/factory-src/prompts/review.md"
+            echo
+            echo "## Diff"
+            cat "$RUN_DIR/diff.patch"
+          } > "$RUN_DIR/review-prompt.md"
+          rm -f "$RUN_DIR/review.md"
+          if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            reviewer="Claude Code"
+            env -u GH_TOKEN -u GITHUB_TOKEN claude -p "$(cat "$RUN_DIR/review-prompt.md")" \
+              --model sonnet --dangerously-skip-permissions \
+              --output-format text > "$RUN_DIR/review.md" || true
+          else
+            reviewer="grok-4.7"
+            env -u GH_TOKEN -u GITHUB_TOKEN opencode run --standalone --auto --archived --format json \
+              --model "xai/$REVIEW_MODEL" \
+              --file "$RUN_DIR/review-prompt.md" \
+              "Challenge this diff. Write $RUN_DIR/review.md and end with VERDICT: approve or VERDICT: changes." \
+              < /dev/null > "$RUN_DIR/review.jsonl" || true
+            if [ ! -f "$RUN_DIR/review.md" ]; then
+              printf 'Reviewer produced no review file.\nVERDICT: changes\n' > "$RUN_DIR/review.md"
+            fi
+          fi
+          git reset --hard HEAD
+          git clean -fd
+          verdict=$(python3 "$GITHUB_WORKSPACE/factory-src/scripts/factory.py" verdict --file "$RUN_DIR/review.md" | awk '{print $3}')
+          {
+            echo "Review by $reviewer"
+            echo
+            cat "$RUN_DIR/review.md"
+          } > "$RUN_DIR/review-comment.md"
+          gh pr comment "$PR" --body-file "$RUN_DIR/review-comment.md"
+          echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
+          echo "ci=$ci" >> "$GITHUB_OUTPUT"
+
+  finish:
+    needs: [prepare, sandbox, publish, review]
+    if: always() && needs.prepare.outputs.trusted == 'true' && needs.publish.outputs.pr != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Mint the factory's GitHub App token
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.FACTORY_APP_ID }}
+          private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
+      - name: Mark ready only after an approving review
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ needs.publish.outputs.pr }}
+          STATUS: ${{ needs.sandbox.outputs.status || 'stuck' }}
+          VERDICT: ${{ needs.review.outputs.verdict || 'changes' }}
+          CI: ${{ needs.review.outputs.ci || 'fail' }}
+        run: |
+          label="ai:$STATUS"
+          if [ "$VERDICT" = "approve" ] && [ "$CI" = "pass" ]; then
+            gh pr ready "$PR"
+            gh pr edit "$PR" --add-reviewer hrvojevincek
+          else
+            label="ai:stuck"
+            gh pr comment "$PR" --body "Review flagged issues. The draft stays unready for hrvojevincek to decide."
+            gh issue comment "$ISSUE" --body "Review flagged issues on $PR. Please decide the next step."
+            gh pr edit "$PR" --add-reviewer hrvojevincek
           fi
           gh issue edit "$ISSUE" --remove-label ai:implementing > /dev/null 2>&1 || true
           gh issue edit "$ISSUE" --add-label "$label"

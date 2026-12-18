@@ -7,8 +7,10 @@ issue labelled "ai"
   -> prepare   reads factory.yaml, checks who asked, labels the issue ai:implementing, builds the prompt
   -> sandbox   Claude Code or Grok/OpenCode + pstack bug-fix playbook, read-only, no GitHub credential;
                then the repository's own checks run, independently of the agent
-  -> publish   pushes factory/issue-N, opens a draft PR with the report, labels the issue
-               ai:done | ai:stuck | ai:needs-human; if CI is green, marks the PR ready and requests hrvojevincek
+  -> publish   pushes factory/issue-N, opens a draft PR with the report
+  -> review    one review: Claude Code, or grok-4.7 if no Claude token. Findings are posted on the PR.
+  -> finish    if CI is green and the review approves, marks the PR ready and requests hrvojevincek;
+               if the review flags issues, the draft stays unready and hrvojevincek is pinged
 ```
 
 You approve two things: the issue you label, and the merge. The factory never merges.
@@ -40,7 +42,7 @@ decide what goes in.
 1. Issue to draft PR (this release)
 2. When CI is green, mark the draft ready and request hrvojevincek. Slack, approve, and reject buttons are deferred.
 3. Planning front: grill, spec, Linear tickets
-4. Review loop: pstack interrogate, Grok as second reviewer, two rounds and two CI fixes at most, PR artifacts
+4. Review: one Claude Code review, or grok-4.7 if no Claude token. Flagged issues stop for hrvojevincek.
 5. Plug and play for any repository
 
 ## Credits

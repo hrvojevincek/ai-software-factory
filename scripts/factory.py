@@ -6,6 +6,7 @@ Subcommands:
   trust     decide whether the person or bot that labelled the issue may start a run
   prompt    build the sandbox prompt from the template, the issue and the config
   finalize  decide the run's status from the checks, the commits and the agent's report
+  verdict   read the reviewer's VERDICT line; anything other than approve is changes
 
 Every subcommand prints one line, so a log stays readable.
 """
@@ -170,6 +171,22 @@ def git(*cmd: str) -> str:
     return subprocess.run(["git", *cmd], check=True, capture_output=True, text=True).stdout
 
 
+def read_verdict(text: str) -> str:
+    """Fail closed: only a single explicit approve line lets the PR go ready."""
+    found = [line.split(":", 1)[1].strip().lower()
+             for line in text.splitlines() if line.lower().startswith("verdict:")]
+    return "approve" if found == ["approve"] else "changes"
+
+
+def cmd_verdict(args) -> int:
+    path = Path(args.file)
+    text = path.read_text() if path.is_file() else ""
+    verdict = read_verdict(text)
+    write_outputs({"verdict": verdict})
+    print(f"review verdict: {verdict}")
+    return 0
+
+
 def cmd_finalize(args) -> int:
     cfg = load_config(Path(args.path))
     commits = int(git("rev-list", "--count", f"{args.base}..HEAD").strip())
@@ -207,10 +224,11 @@ def main(argv: list[str] | None = None) -> int:
     f = sub.add_parser("finalize"); f.add_argument("--path", default="factory.yaml")
     f.add_argument("--base", required=True); f.add_argument("--run-dir", required=True)
     f.add_argument("--checks-exit", type=int, required=True)
+    v = sub.add_parser("verdict"); v.add_argument("--file", required=True)
     args = p.parse_args(argv)
     try:
         return {"config": cmd_config, "trust": cmd_trust, "prompt": cmd_prompt,
-                "finalize": cmd_finalize}[args.cmd](args)
+                "finalize": cmd_finalize, "verdict": cmd_verdict}[args.cmd](args)
     except ConfigError as e:
         print(f"::error::{e}")
         return 2

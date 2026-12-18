@@ -1,4 +1,5 @@
 # Starts the AI factory when an issue gets the `ai` label.
+# The reusable workflow builds, opens a draft PR, runs one review, then marks it ready only if the review approves.
 name: ai-factory
 
 on:
