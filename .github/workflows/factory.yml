@@ -60,13 +60,14 @@ jobs:
       - name: Check out the app
         uses: actions/checkout@v4
         with:
+          path: app
           persist-credentials: false
       - name: Check out the factory
         uses: actions/checkout@v4
         with:
           repository: ${{ inputs.factory_repository }}
           ref: ${{ inputs.factory_ref }}
-          path: .factory-src
+          path: factory-src
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -75,7 +76,7 @@ jobs:
         run: python3 -m pip install --quiet pyyaml
       - name: Read factory.yaml
         id: config
-        run: python3 .factory-src/scripts/factory.py config --path factory.yaml
+        run: python3 factory-src/scripts/factory.py config --path app/factory.yaml
       - name: Look up who added the label
         id: role
         env:
@@ -95,7 +96,7 @@ jobs:
           SENDER_TYPE: ${{ github.event.sender.type }}
           PERMISSION: ${{ steps.role.outputs.permission }}
         run: >
-          python3 .factory-src/scripts/factory.py trust --path factory.yaml
+          python3 factory-src/scripts/factory.py trust --path app/factory.yaml
           --sender "$SENDER" --sender-type "$SENDER_TYPE" --permission "$PERMISSION"
       - name: Mint the factory's GitHub App token
         if: steps.trust.outputs.trusted == 'true'
@@ -126,8 +127,8 @@ jobs:
         run: |
           mkdir -p prompt
           gh issue view "$ISSUE" --json number,title,body > prompt/issue.json
-          python3 .factory-src/scripts/factory.py prompt --path factory.yaml --issue prompt/issue.json \
-            --template .factory-src/prompts/run.md --run-dir "$RUN_DIR" --out prompt/prompt.md
+          python3 factory-src/scripts/factory.py prompt --path app/factory.yaml --issue prompt/issue.json \
+            --template factory-src/prompts/run.md --run-dir "$RUN_DIR" --out prompt/prompt.md
       - name: Hand the prompt to the sandbox
         if: steps.trust.outputs.trusted == 'true'
         uses: actions/upload-artifact@v4
@@ -151,19 +152,21 @@ jobs:
       - name: Check out the app without credentials
         uses: actions/checkout@v4
         with:
+          path: app
           persist-credentials: false
       - name: Check out the factory
         uses: actions/checkout@v4
         with:
           repository: ${{ inputs.factory_repository }}
           ref: ${{ inputs.factory_ref }}
-          path: ${{ runner.temp }}/factory-src
+          path: factory-src
           persist-credentials: false
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: ${{ needs.prepare.outputs.node_version }}
       - name: Install the app's dependencies
+        working-directory: app
         env:
           SETUP: ${{ needs.prepare.outputs.setup }}
         run: |
@@ -197,6 +200,7 @@ jobs:
       - name: Run the agent
         id: agent
         continue-on-error: true
+        working-directory: app
         env:
           AGENT: ${{ needs.prepare.outputs.agent }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -239,6 +243,7 @@ jobs:
           fi
       - name: Run the app's checks
         id: checks
+        working-directory: app
         env:
           CHECKS: ${{ needs.prepare.outputs.checks }}
         run: |
@@ -247,10 +252,11 @@ jobs:
           echo "exit=$?" >> "$GITHUB_OUTPUT"
       - name: Decide the run's status
         id: finalize
+        working-directory: app
         env:
           CHECKS_EXIT: ${{ steps.checks.outputs.exit }}
         run: |
-          python3 "$RUNNER_TEMP/factory-src/scripts/factory.py" finalize --path "$RUNNER_TEMP/factory.yaml" \
+          python3 "$GITHUB_WORKSPACE/factory-src/scripts/factory.py" finalize --path "$RUNNER_TEMP/factory.yaml" \
             --base "$(cat "$RUN_DIR/base.txt")" --run-dir "$RUN_DIR" --checks-exit "$CHECKS_EXIT"
           if [ "$(git rev-list --count "$(cat "$RUN_DIR/base.txt")..HEAD")" -gt 0 ]; then
             git bundle create "$RUN_DIR/changes.bundle" "$(cat "$RUN_DIR/base.txt")..HEAD"
@@ -283,6 +289,7 @@ jobs:
         with:
           token: ${{ steps.app.outputs.token }}
           ref: ${{ needs.sandbox.outputs.base || github.sha }}
+          path: app
       - name: Get the run's result
         id: result
         continue-on-error: true
@@ -291,11 +298,13 @@ jobs:
           name: factory-run
           path: ${{ env.RUN_DIR }}
       - name: Push the branch and open a draft PR
+        working-directory: app
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           STATUS: ${{ needs.sandbox.outputs.status || 'stuck' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          mkdir -p "$RUN_DIR"
           report="$RUN_DIR/report.md"
           [ -f "$report" ] || printf '## Summary\n\n- The run ended before writing a report. See %s\n' "$RUN_URL" > "$report"
           reason=$(jq -r '.reason // "the sandbox did not finish"' "$RUN_DIR/summary.json" 2>/dev/null || echo "the sandbox did not finish")
