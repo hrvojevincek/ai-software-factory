@@ -2,7 +2,7 @@
 # The reusable workflow builds, opens a draft PR, runs one review, then marks it ready only if the review approves.
 # If the review flags issues, finish converts the pull request back to a draft and pings hrvojevincek.
 # A missing review file is a failed review, not a request for changes.
-# The review job uploads the OpenCode reviewer log as the factory-review-log artifact.
+# The review job uploads the reviewer log as the factory-review-log artifact, for OpenCode or Claude.
 name: ai-factory
 
 on:

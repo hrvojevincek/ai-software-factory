@@ -442,7 +442,7 @@ jobs:
             reviewer="Claude Code"
             env -u GH_TOKEN -u GITHUB_TOKEN claude -p "$(cat "$RUN_DIR/review-prompt.md")" \
               --model sonnet --dangerously-skip-permissions \
-              --output-format text > "$RUN_DIR/review.md" || true
+              --output-format text | tee "$RUN_DIR/review.log" > "$RUN_DIR/review.md" || true
           else
             reviewer="grok-4.7"
             env -u GH_TOKEN -u GITHUB_TOKEN opencode run --standalone --auto --archived --format json \
@@ -469,13 +469,15 @@ jobs:
           gh pr comment "$PR" --body-file "$RUN_DIR/review-comment.md"
           echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
           echo "ci=$ci" >> "$GITHUB_OUTPUT"
-      - name: Upload the OpenCode review log
+      - name: Upload the review log
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: factory-review-log
-          path: ${{ env.RUN_DIR }}/review.jsonl
-          if-no-files-found: ignore
+          path: |
+            ${{ env.RUN_DIR }}/review.jsonl
+            ${{ env.RUN_DIR }}/review.log
+          if-no-files-found: warn
           retention-days: 30
 
   finish:
