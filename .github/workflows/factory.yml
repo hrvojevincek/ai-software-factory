@@ -16,6 +16,9 @@ on:
       factory_ref:
         type: string
         default: main
+      base_branch:
+        type: string
+        default: staging
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: false
@@ -61,6 +64,7 @@ jobs:
       - name: Check out the app
         uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.base_branch }}
           path: app
           persist-credentials: false
       - name: Check out the factory
@@ -153,6 +157,7 @@ jobs:
       - name: Check out the app without credentials
         uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.base_branch }}
           path: app
           persist-credentials: false
       - name: Check out the factory
@@ -305,6 +310,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           STATUS: ${{ needs.sandbox.outputs.status || 'stuck' }}
+          BASE_BRANCH: ${{ inputs.base_branch }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           mkdir -p "$RUN_DIR"
@@ -328,7 +334,7 @@ jobs:
             git fetch --quiet "$RUN_DIR/changes.bundle" HEAD
             git push origin "FETCH_HEAD:refs/heads/$branch"
             title=$(gh issue view "$ISSUE" --json title --jq .title)
-            pr=$(gh pr create --draft --head "$branch" --title "[factory] $title" --body-file "$body")
+            pr=$(gh pr create --draft --base "$BASE_BRANCH" --head "$branch" --title "[factory] $title" --body-file "$body")
             gh issue comment "$ISSUE" --body "Factory finished with status **$STATUS**: $pr"
             if gh pr checks "$pr" --watch; then
               gh pr ready "$pr"
