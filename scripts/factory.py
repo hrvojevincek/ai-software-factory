@@ -6,7 +6,7 @@ Subcommands:
   trust     decide whether the person or bot that labelled the issue may start a run
   prompt    build the sandbox prompt from the template, the issue and the config
   finalize  decide the run's status from the checks, the commits and the agent's report
-  verdict   read the reviewer's VERDICT line; anything other than approve is changes
+  verdict   read the reviewer's VERDICT line; a missing file is failed, anything other than approve is changes
 
 Every subcommand prints one line, so a log stays readable.
 """
@@ -180,8 +180,7 @@ def read_verdict(text: str) -> str:
 
 def cmd_verdict(args) -> int:
     path = Path(args.file)
-    text = path.read_text() if path.is_file() else ""
-    verdict = read_verdict(text)
+    verdict = "failed" if not path.is_file() else read_verdict(path.read_text())
     write_outputs({"verdict": verdict})
     print(f"review verdict: {verdict}")
     return 0

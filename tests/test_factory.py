@@ -118,6 +118,11 @@ class StatusTests(unittest.TestCase):
         self.assertEqual(factory.read_verdict("VERDICT: changes\n"), "changes")
         self.assertEqual(factory.read_verdict("no verdict here\n"), "changes")
         self.assertEqual(factory.read_verdict("VERDICT: approve\nVERDICT: changes\n"), "changes")
+        missing = Path(tempfile.mkdtemp()) / "missing-review.md"
+        r = subprocess.run([sys.executable, str(ROOT / "scripts/factory.py"), "verdict", "--file", str(missing)],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("review verdict: failed", r.stdout)
 
     def test_sensitive_matching(self):
         hits = factory.touched_sensitive(

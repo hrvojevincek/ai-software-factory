@@ -448,11 +448,11 @@ jobs:
             env -u GH_TOKEN -u GITHUB_TOKEN opencode run --standalone --auto --archived --format json \
               --model "xai/$REVIEW_MODEL" \
               --file "$RUN_DIR/review-prompt.md" \
-              "Challenge this diff. Write $RUN_DIR/review.md and end with VERDICT: approve or VERDICT: changes." \
-              < /dev/null > "$RUN_DIR/review.jsonl" || true
-            if [ ! -f "$RUN_DIR/review.md" ]; then
-              printf 'Reviewer produced no review file.\nVERDICT: changes\n' > "$RUN_DIR/review.md"
-            fi
+              "Challenge this diff. Do not edit the repository. Write only $RUN_DIR/review.md and end with VERDICT: approve or VERDICT: changes." \
+              < /dev/null | tee "$RUN_DIR/review.jsonl" || true
+          fi
+          if [ ! -f "$RUN_DIR/review.md" ] && [ -f review.md ]; then
+            mv review.md "$RUN_DIR/review.md"
           fi
           git reset --hard HEAD
           git clean -fd
@@ -460,7 +460,11 @@ jobs:
           {
             echo "Review by $reviewer"
             echo
-            cat "$RUN_DIR/review.md"
+            if [ -f "$RUN_DIR/review.md" ]; then
+              cat "$RUN_DIR/review.md"
+            else
+              echo "Review failed: the reviewer wrote no review file."
+            fi
           } > "$RUN_DIR/review-comment.md"
           gh pr comment "$PR" --body-file "$RUN_DIR/review-comment.md"
           echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
@@ -495,8 +499,13 @@ jobs:
           else
             label="ai:stuck"
             gh pr ready "$PR" --undo || true
-            gh pr comment "$PR" --body "Review flagged issues. The pull request is a draft again for hrvojevincek to decide."
-            gh issue comment "$ISSUE" --body "Review flagged issues on $PR. Please decide the next step."
+            if [ "$VERDICT" = "failed" ]; then
+              gh pr comment "$PR" --body "Review failed: the reviewer wrote no usable review. The pull request is a draft again for hrvojevincek to decide."
+              gh issue comment "$ISSUE" --body "Review failed on $PR. Please decide the next step."
+            else
+              gh pr comment "$PR" --body "Review flagged issues. The pull request is a draft again for hrvojevincek to decide."
+              gh issue comment "$ISSUE" --body "Review flagged issues on $PR. Please decide the next step."
+            fi
             gh pr edit "$PR" --add-reviewer hrvojevincek
           fi
           gh issue edit "$ISSUE" --remove-label ai:implementing > /dev/null 2>&1 || true
