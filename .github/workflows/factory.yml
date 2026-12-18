@@ -494,7 +494,8 @@ jobs:
             gh pr edit "$PR" --add-reviewer hrvojevincek
           else
             label="ai:stuck"
-            gh pr comment "$PR" --body "Review flagged issues. The draft stays unready for hrvojevincek to decide."
+            gh pr ready "$PR" --undo || true
+            gh pr comment "$PR" --body "Review flagged issues. The pull request is a draft again for hrvojevincek to decide."
             gh issue comment "$ISSUE" --body "Review flagged issues on $PR. Please decide the next step."
             gh pr edit "$PR" --add-reviewer hrvojevincek
           fi

@@ -10,7 +10,7 @@ issue labelled "ai"
   -> publish   pushes factory/issue-N, opens a draft PR with the report
   -> review    one review: Claude Code, or grok-4.7 if no Claude token. Findings are posted on the PR.
   -> finish    if CI is green and the review approves, marks the PR ready and requests hrvojevincek;
-               if the review flags issues, the draft stays unready and hrvojevincek is pinged
+               if the review flags issues, the pull request is converted back to a draft and hrvojevincek is pinged
 ```
 
 You approve two things: the issue you label, and the merge. The factory never merges.
