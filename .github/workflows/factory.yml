@@ -277,7 +277,7 @@ jobs:
     needs: [prepare, sandbox]
     if: always() && needs.prepare.outputs.trusted == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -330,6 +330,10 @@ jobs:
             title=$(gh issue view "$ISSUE" --json title --jq .title)
             pr=$(gh pr create --draft --head "$branch" --title "[factory] $title" --body-file "$body")
             gh issue comment "$ISSUE" --body "Factory finished with status **$STATUS**: $pr"
+            if gh pr checks "$pr" --watch; then
+              gh pr ready "$pr"
+              gh pr edit "$pr" --add-reviewer hrvojevincek
+            fi
           else
             gh issue comment "$ISSUE" --body-file "$body"
           fi

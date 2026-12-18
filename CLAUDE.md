@@ -15,8 +15,8 @@ or Grok (via OpenCode) with the pstack skills. Any repository plugs in with `fac
 ## Rules
 
 - The sandbox job never holds a GitHub credential. Only prepare and publish mint the GitHub App token.
-- Pull requests are always drafts. The factory never merges, never pushes a default branch and never overwrites a
-  branch.
+- Pull requests open as drafts. If CI is green, publish marks them ready and requests hrvojevincek. The factory never
+  merges, never pushes a default branch and never overwrites a branch.
 - A decision that moves a run lives in `scripts/factory.py` with a test, never in a prompt.
 - Pin every third-party version (Claude Code, OpenCode, pstack commit, actions) and change pins in their own commit.
 - Keep this file under one page: it is loaded on every run.

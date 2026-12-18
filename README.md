@@ -8,7 +8,7 @@ issue labelled "ai"
   -> sandbox   Claude Code or Grok/OpenCode + pstack bug-fix playbook, read-only, no GitHub credential;
                then the repository's own checks run, independently of the agent
   -> publish   pushes factory/issue-N, opens a draft PR with the report, labels the issue
-               ai:done | ai:stuck | ai:needs-human
+               ai:done | ai:stuck | ai:needs-human; if CI is green, marks the PR ready and requests hrvojevincek
 ```
 
 You approve two things: the issue you label, and the merge. The factory never merges.
@@ -38,7 +38,7 @@ decide what goes in.
 ## Roadmap
 
 1. Issue to draft PR (this release)
-2. Merge buttons. Slack `/ai-t` is deferred.
+2. When CI is green, mark the draft ready and request hrvojevincek. Slack, approve, and reject buttons are deferred.
 3. Planning front: grill, spec, Linear tickets
 4. Review loop: pstack interrogate, Grok as second reviewer, two rounds and two CI fixes at most, PR artifacts
 5. Plug and play for any repository
