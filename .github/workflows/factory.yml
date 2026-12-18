@@ -39,6 +39,7 @@ env:
   PSTACK_SHA: 6ddd43568b1b1629fa4a51a7e834324e8fae88eb
   RUN_DIR: /tmp/factory-run
   ISSUE: ${{ inputs.issue_number }}
+  GH_REPO: ${{ github.repository }}
 
 jobs:
   prepare:
