@@ -1,0 +1,13 @@
+# How the AI factory works in this repository. Copy to the repository root and edit.
+version: 1
+agent: claude-code              # the only agent in phase 1
+model: sonnet                   # model for the build run
+playbook: bug-fix               # bug-fix | feature | refactoring
+node_version: "22"
+setup: pnpm install --frozen-lockfile
+checks: pnpm test               # what "green" means; must pass on main before the first run
+max_minutes: 30                 # the sandbox stops after this
+trigger_roles: [admin, maintain, write]
+trusted_bots: []                # e.g. ["linear[bot]"] when Linear's sync adds the ai label
+lessons: .factory/LESSONS.md    # corrections every run reads first; only people edit it
+sensitive_paths: []             # glob patterns; a change here always waits for a person
