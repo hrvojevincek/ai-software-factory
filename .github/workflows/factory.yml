@@ -469,6 +469,14 @@ jobs:
           gh pr comment "$PR" --body-file "$RUN_DIR/review-comment.md"
           echo "verdict=$verdict" >> "$GITHUB_OUTPUT"
           echo "ci=$ci" >> "$GITHUB_OUTPUT"
+      - name: Upload the OpenCode review log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: factory-review-log
+          path: ${{ env.RUN_DIR }}/review.jsonl
+          if-no-files-found: ignore
+          retention-days: 30
 
   finish:
     needs: [prepare, sandbox, publish, review]
