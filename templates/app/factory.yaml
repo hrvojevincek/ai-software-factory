@@ -1,7 +1,7 @@
 # How the AI factory works in this repository. Copy to the repository root and edit.
 version: 1
-agent: claude-code              # the only agent in phase 1
-model: sonnet                   # model for the build run
+agent: claude-code              # claude-code | grok
+model: sonnet                   # sonnet for Claude Code; grok-4.7 for Grok
 playbook: bug-fix               # bug-fix | feature | refactoring
 node_version: "22"
 setup: pnpm install --frozen-lockfile

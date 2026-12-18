@@ -18,13 +18,15 @@ factory works on (The-Selector first).
 The App's token is what pushes the branch and opens the PR. A PR opened with the default Actions token would not
 start the repository's CI on its own; one opened by an App does.
 
-## 2. Create a Claude Code token
+## 2. Create the builder token
 
-On your own computer, with a Claude Pro or Max plan:
+For Claude Code, on your own computer, with a Claude Pro or Max plan:
 
 ```sh
 claude setup-token
 ```
+
+For Grok, create an API key at https://console.x.ai (API Keys). The factory reads it from the `xai_api_key` secret.
 
 ## 3. Add the secrets to each app repository
 
@@ -32,7 +34,8 @@ Repository, Settings, Secrets and variables, Actions, New repository secret:
 
 | Secret | Value |
 | --- | --- |
-| `CLAUDE_CODE_OAUTH_TOKEN` | the token from step 2 |
+| `CLAUDE_CODE_OAUTH_TOKEN` | the Claude token from step 2, when `agent` is `claude-code` |
+| `xai_api_key` | the xAI API key from step 2, when `agent` is `grok` |
 | `FACTORY_APP_ID` | the App ID from step 1 |
 | `FACTORY_APP_PRIVATE_KEY` | the full contents of the `.pem` file |
 
@@ -53,7 +56,7 @@ not sync, label the GitHub issue yourself.
 
 ## Security notes
 
-- The sandbox job runs the agent and the repository's own install and check scripts with the Claude token in its
+- The sandbox job runs the agent and the repository's own install and check scripts with the model token in its
   environment but no GitHub credential. Use it only on repositories whose dependencies you trust.
 - On a public repository, run logs and artifacts are public: never print secrets, and keep personal data out of
   issues and reports.

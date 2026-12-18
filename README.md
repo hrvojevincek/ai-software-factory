@@ -5,7 +5,7 @@ Label an issue `ai`, get back a draft pull request whose checks pass, with a rep
 ```
 issue labelled "ai"
   -> prepare   reads factory.yaml, checks who asked, labels the issue ai:implementing, builds the prompt
-  -> sandbox   Claude Code + pstack (poteto-mode, bug-fix playbook), read-only, no GitHub credential;
+  -> sandbox   Claude Code or Grok/OpenCode + pstack bug-fix playbook, read-only, no GitHub credential;
                then the repository's own checks run, independently of the agent
   -> publish   pushes factory/issue-N, opens a draft PR with the report, labels the issue
                ai:done | ai:stuck | ai:needs-human

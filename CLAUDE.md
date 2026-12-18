@@ -1,7 +1,7 @@
 # ai-software-factory
 
 A reusable GitHub workflow that turns an issue labelled `ai` into a verified draft pull request, using Claude Code
-with the pstack skills. Any repository plugs in with `factory.yaml` and one small workflow file.
+or Grok (via OpenCode) with the pstack skills. Any repository plugs in with `factory.yaml` and one small workflow file.
 
 ## Map
 
@@ -18,5 +18,6 @@ with the pstack skills. Any repository plugs in with `factory.yaml` and one smal
 - Pull requests are always drafts. The factory never merges, never pushes a default branch and never overwrites a
   branch.
 - A decision that moves a run lives in `scripts/factory.py` with a test, never in a prompt.
-- Pin every third-party version (Claude Code, pstack commit, actions) and change pins in their own commit.
+- Pin every third-party version (Claude Code, OpenCode, pstack commit, actions) and change pins in their own commit.
 - Keep this file under one page: it is loaded on every run.
+- OpenCode reads `AGENTS.md`, which has the same contents as this file.

@@ -1,6 +1,6 @@
 # The factory's reusable workflow. An app repository calls it when an issue gets the `ai` label.
 # prepare  holds the GitHub App key: checks the config and who asked, labels the issue, builds the prompt
-# sandbox  holds only the Claude token: no GitHub credential at all; runs the agent, then the app's checks
+# sandbox  holds only the model credential: no GitHub credential at all; runs the agent, then the app's checks
 # publish  holds the GitHub App key again: pushes the branch, opens a draft PR, reports on the issue
 name: ai-factory
 
@@ -18,7 +18,9 @@ on:
         default: main
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
-        required: true
+        required: false
+      xai_api_key:
+        required: false
       FACTORY_APP_ID:
         required: true
       FACTORY_APP_PRIVATE_KEY:
@@ -32,6 +34,7 @@ concurrency:
 
 env:
   CLAUDE_CODE_VERSION: 2.1.352
+  OPENCODE_VERSION: 2.6.4
   PSTACK_REPOSITORY: https://github.com/cursor/plugins
   PSTACK_SHA: 6ddd43568b1b1629fa4a51a7e834324e8fae88eb
   RUN_DIR: /tmp/factory-run
@@ -46,7 +49,9 @@ jobs:
       issues: read
     outputs:
       trusted: ${{ steps.trust.outputs.trusted }}
+      agent: ${{ steps.config.outputs.agent }}
       model: ${{ steps.config.outputs.model }}
+      playbook: ${{ steps.config.outputs.playbook }}
       node_version: ${{ steps.config.outputs.node_version }}
       setup: ${{ steps.config.outputs.setup }}
       checks: ${{ steps.config.outputs.checks }}
@@ -167,14 +172,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install Claude Code and pstack
+      - name: Install the builder and pstack
+        env:
+          AGENT: ${{ needs.prepare.outputs.agent }}
         run: |
-          npm install --global "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
           python3 -m pip install --quiet pyyaml
           git init --quiet "$RUNNER_TEMP/plugins"
           cd "$RUNNER_TEMP/plugins"
           git remote add origin "$PSTACK_REPOSITORY"
-          git sparse-checkout set harness/pstack/claude-code
+          if [ "$AGENT" = "grok" ]; then
+            npm install --global "@opencode/cli@$OPENCODE_VERSION"
+            git sparse-checkout set harness/pstack/claude-code/skills/poteto-mode/playbooks
+          else
+            npm install --global "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+            git sparse-checkout set harness/pstack/claude-code
+          fi
           git fetch --quiet --depth 1 --filter=blob:none origin "$PSTACK_SHA"
           git checkout --quiet FETCH_HEAD
       - name: Get the prompt
@@ -186,8 +198,11 @@ jobs:
         id: agent
         continue-on-error: true
         env:
+          AGENT: ${{ needs.prepare.outputs.agent }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          XAI_API_KEY: ${{ secrets.xai_api_key }}
           MODEL: ${{ needs.prepare.outputs.model }}
+          PLAYBOOK: ${{ needs.prepare.outputs.playbook }}
         run: |
           mkdir -p "$RUN_DIR"
           git config user.name "ai-factory"
@@ -195,11 +210,33 @@ jobs:
           git rev-parse HEAD > "$RUN_DIR/base.txt"
           echo "base=$(cat "$RUN_DIR/base.txt")" >> "$GITHUB_OUTPUT"
           cp factory.yaml "$RUNNER_TEMP/factory.yaml"
-          claude -p "$(cat "$RUNNER_TEMP/prompt/prompt.md")" \
-            --plugin-dir "$RUNNER_TEMP/plugins/harness/pstack/claude-code" \
-            --model "$MODEL" \
-            --dangerously-skip-permissions \
-            --output-format stream-json --verbose > "$RUN_DIR/agent.jsonl"
+          if [ "$AGENT" = "grok" ]; then
+            PLAYBOOK_FILE="$RUNNER_TEMP/plugins/harness/pstack/claude-code/skills/poteto-mode/playbooks/${PLAYBOOK}.md"
+            {
+              echo "Follow this pstack playbook. Factory rules below win on conflict. Do not open a pull request; the publish job does that."
+              echo
+              cat "$PLAYBOOK_FILE"
+              echo
+              # OpenCode does not run Claude Code slash commands.
+              tail -n +2 "$RUNNER_TEMP/prompt/prompt.md"
+            } > "$RUNNER_TEMP/prompt/grok-prompt.md"
+            MODEL_ID="$MODEL"
+            case "$MODEL_ID" in
+              */*) ;;
+              *) MODEL_ID="xai/$MODEL_ID" ;;
+            esac
+            opencode run --standalone --auto --archived --format json \
+              --model "$MODEL_ID" \
+              --file "$RUNNER_TEMP/prompt/grok-prompt.md" \
+              "Follow the attached factory prompt and pstack playbook. Write the report and status files it names." \
+              > "$RUN_DIR/agent.jsonl"
+          else
+            claude -p "$(cat "$RUNNER_TEMP/prompt/prompt.md")" \
+              --plugin-dir "$RUNNER_TEMP/plugins/harness/pstack/claude-code" \
+              --model "$MODEL" \
+              --dangerously-skip-permissions \
+              --output-format stream-json --verbose > "$RUN_DIR/agent.jsonl"
+          fi
       - name: Run the app's checks
         id: checks
         env:

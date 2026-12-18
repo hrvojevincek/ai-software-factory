@@ -35,7 +35,7 @@ DEFAULTS = {
     "sensitive_paths": [],
 }
 REQUIRED = ["version", "checks"]
-AGENTS = {"claude-code"}
+AGENTS = {"claude-code", "grok"}
 PLAYBOOKS = {"bug-fix", "feature", "refactoring"}
 ROLE_RANK = {"read": 0, "triage": 1, "write": 2, "maintain": 3, "admin": 4}
 
@@ -147,6 +147,17 @@ def cmd_prompt(args) -> int:
               .replace("{{ISSUE_NUMBER}}", str(issue["number"]))
               .replace("{{ISSUE_TITLE}}", issue["title"])
               .replace("{{ISSUE_BODY}}", issue.get("body") or "(no description)"))
+    if cfg["agent"] == "grok":
+        # OpenCode cannot load the Claude Code pstack plugin; put the playbook in the prompt.
+        if prompt.startswith("/pstack:poteto-mode"):
+            prompt = prompt.split("\n", 1)[1].lstrip()
+        if args.playbook_file:
+            playbook = Path(args.playbook_file).read_text()
+            prompt = (
+                "Follow this pstack playbook. Factory rules below win on conflict. "
+                "Do not open a pull request; the publish job does that.\n\n"
+                + playbook + "\n\n" + prompt
+            )
     Path(args.out).write_text(prompt)
     print(f"prompt written: {args.out} ({len(prompt)} characters)")
     return 0
@@ -189,6 +200,7 @@ def main(argv: list[str] | None = None) -> int:
     pr = sub.add_parser("prompt"); pr.add_argument("--path", default="factory.yaml")
     pr.add_argument("--issue", required=True); pr.add_argument("--template", required=True)
     pr.add_argument("--run-dir", required=True); pr.add_argument("--out", required=True)
+    pr.add_argument("--playbook-file", default="")
     f = sub.add_parser("finalize"); f.add_argument("--path", default="factory.yaml")
     f.add_argument("--base", required=True); f.add_argument("--run-dir", required=True)
     f.add_argument("--checks-exit", type=int, required=True)

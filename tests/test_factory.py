@@ -44,6 +44,11 @@ class ConfigTests(unittest.TestCase):
         with self.assertRaises(factory.ConfigError):
             factory.load_config(write(self.tmp, MINIMAL + "agent: codex\n"))
 
+    def test_grok_is_an_allowed_agent(self):
+        cfg = factory.load_config(write(self.tmp, MINIMAL + "agent: grok\nmodel: grok-4.7\n"))
+        self.assertEqual(cfg["agent"], "grok")
+        self.assertEqual(cfg["model"], "grok-4.7")
+
     def test_time_limit_is_bounded(self):
         with self.assertRaises(factory.ConfigError):
             factory.load_config(write(self.tmp, MINIMAL + "max_minutes: 500\n"))
@@ -152,6 +157,18 @@ class EndToEndTests(unittest.TestCase):
         self.assertIn("issue #7", text)
         self.assertIn("Cover search", text)
         self.assertNotIn("{{", text)
+
+        (repo / "factory.yaml").write_text(MINIMAL + "agent: grok\nmodel: grok-4.7\n")
+        playbook = run_dir / "bug-fix.md"
+        playbook.write_text("### Bug fix\nReproduce it yourself.\n")
+        r = self.run_cli("prompt", "--path", "factory.yaml", "--issue", str(issue),
+                         "--template", str(ROOT / "prompts/run.md"), "--run-dir", "/tmp/run",
+                         "--out", str(out), "--playbook-file", str(playbook), cwd=repo)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        grok_text = out.read_text()
+        self.assertIn("Reproduce it yourself.", grok_text)
+        self.assertIn("issue #7", grok_text)
+        self.assertFalse(grok_text.startswith("/pstack:poteto-mode"))
 
     def test_bad_config_exits_2(self):
         repo = Path(tempfile.mkdtemp())
