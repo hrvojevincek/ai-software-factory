@@ -18,7 +18,7 @@ on:
         default: main
       base_branch:
         type: string
-        default: staging
+        default: dev
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: false
@@ -62,19 +62,19 @@ jobs:
       max_minutes: ${{ steps.config.outputs.max_minutes }}
     steps:
       - name: Check out the app
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.base_branch }}
           path: app
           persist-credentials: false
       - name: Check out the factory
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ inputs.factory_repository }}
           ref: ${{ inputs.factory_ref }}
           path: factory-src
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install the config reader
@@ -82,6 +82,15 @@ jobs:
       - name: Read factory.yaml
         id: config
         run: python3 factory-src/scripts/factory.py config --path app/factory.yaml
+      - name: Confirm the target branch
+        env:
+          CONFIG_BASE: ${{ steps.config.outputs.base_branch }}
+          INPUT_BASE: ${{ inputs.base_branch }}
+        run: |
+          if [ "$CONFIG_BASE" != "$INPUT_BASE" ]; then
+            echo "::error::factory.yaml base_branch is $CONFIG_BASE but the workflow input is $INPUT_BASE"
+            exit 1
+          fi
       - name: Look up who added the label
         id: role
         env:
@@ -106,7 +115,7 @@ jobs:
       - name: Mint the factory's GitHub App token
         if: steps.trust.outputs.trusted == 'true'
         id: app
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
@@ -136,7 +145,7 @@ jobs:
             --template factory-src/prompts/run.md --run-dir "$RUN_DIR" --out prompt/prompt.md
       - name: Hand the prompt to the sandbox
         if: steps.trust.outputs.trusted == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: factory-prompt
           path: prompt/prompt.md
@@ -155,22 +164,23 @@ jobs:
       base: ${{ steps.agent.outputs.base }}
     steps:
       - name: Check out the app without credentials
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ inputs.base_branch }}
           path: app
           persist-credentials: false
       - name: Check out the factory
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ inputs.factory_repository }}
           ref: ${{ inputs.factory_ref }}
           path: factory-src
           persist-credentials: false
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ needs.prepare.outputs.node_version }}
+          package-manager-cache: false
       - name: Install the app's dependencies
         working-directory: app
         env:
@@ -178,7 +188,7 @@ jobs:
         run: |
           corepack enable
           if [ -n "$SETUP" ]; then bash -c "$SETUP"; fi
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install the builder and pstack
@@ -199,7 +209,7 @@ jobs:
           git fetch --quiet --depth 1 --filter=blob:none origin "$PSTACK_SHA"
           git checkout --quiet FETCH_HEAD
       - name: Get the prompt
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: factory-prompt
           path: ${{ runner.temp }}/prompt
@@ -271,7 +281,7 @@ jobs:
           fi
       - name: Hand the result to publish
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: factory-run
           path: ${{ env.RUN_DIR }}
@@ -288,12 +298,12 @@ jobs:
     steps:
       - name: Mint the factory's GitHub App token
         id: app
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ secrets.FACTORY_APP_ID }}
           private-key: ${{ secrets.FACTORY_APP_PRIVATE_KEY }}
       - name: Check out the app at the sandbox's base commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           token: ${{ steps.app.outputs.token }}
           ref: ${{ needs.sandbox.outputs.base || github.sha }}
@@ -301,7 +311,7 @@ jobs:
       - name: Get the run's result
         id: result
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: factory-run
           path: ${{ env.RUN_DIR }}

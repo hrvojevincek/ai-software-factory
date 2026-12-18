@@ -27,6 +27,7 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(cfg["agent"], "claude-code")
         self.assertEqual(cfg["max_minutes"], 30)
         self.assertEqual(cfg["trusted_bots"], [])
+        self.assertEqual(cfg["base_branch"], "dev")
 
     def test_missing_file_is_an_error(self):
         with self.assertRaises(factory.ConfigError):

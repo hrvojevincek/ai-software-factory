@@ -1,5 +1,6 @@
 # How the AI factory works in this repository. Copy to the repository root and edit.
 version: 1
+base_branch: dev                # factory pull requests target this branch
 agent: claude-code              # claude-code | grok
 model: sonnet                   # sonnet for Claude Code; grok-4.3 for Grok
 playbook: bug-fix               # bug-fix | feature | refactoring

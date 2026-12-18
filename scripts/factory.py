@@ -33,6 +33,7 @@ DEFAULTS = {
     "lessons": ".factory/LESSONS.md",
     "playbook": "bug-fix",
     "sensitive_paths": [],
+    "base_branch": "dev",
 }
 REQUIRED = ["version", "checks"]
 AGENTS = {"claude-code", "grok"}
@@ -73,6 +74,8 @@ def load_config(path: Path) -> dict:
         raise ConfigError(f"trigger_roles has unknown roles: {', '.join(sorted(bad_roles))}")
     if not str(cfg["checks"]).strip():
         raise ConfigError("checks must be a command")
+    if not isinstance(cfg["base_branch"], str) or not cfg["base_branch"].strip():
+        raise ConfigError("base_branch must be a branch name")
     return cfg
 
 
