@@ -38,7 +38,7 @@ decide what goes in.
 ## Roadmap
 
 1. Issue to draft PR (this release)
-2. Slack `/ai-t` in, approve and reject buttons out (Cloudflare Worker)
+2. Merge buttons. Slack `/ai-t` is deferred.
 3. Planning front: grill, spec, Linear tickets
 4. Review loop: pstack interrogate, Grok as second reviewer, two rounds and two CI fixes at most, PR artifacts
 5. Plug and play for any repository
